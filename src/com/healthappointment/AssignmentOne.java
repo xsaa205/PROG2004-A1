@@ -2,6 +2,8 @@ package com.healthappointment;
 
 import java.util.ArrayList;
 
+// 抑制“类可以是记录类”警告
+@SuppressWarnings("CanBeRecord")
 public class AssignmentOne {
     // Fix 1: 添加final修饰符（appointmentList仅初始化一次，不重新赋值）
     private static final ArrayList<Appointment> appointmentList = new ArrayList<>();
@@ -42,28 +44,43 @@ public class AssignmentOne {
         // Fix 3: 用变量存储待取消手机号，避免硬编码（消除“值固定”警告）
         String cancelMobile = "13900139001"; // 可复用的取消目标手机号
 
-        // 1. 创建4个有效预约（2个GP、2个外科医生，作业Part 5要求）
-        createAppointment("Mr. Zhao", "13800138001", "09:00", gp1);
-        createAppointment("Ms. Chien", "13900139001", "14:30", gp2); // 修正姓名拼写，符合英文规范
-        createAppointment("Mr. Sun", "13700137001", "10:15", surgeon1);
-        createAppointment("Ms. Li", "13600136001", "15:45", surgeon2);
+        // 关键修改：用try-catch包裹Part 5核心逻辑，集中捕获所有异常
+        try {
+            // 1. 创建4个有效预约（2个GP、2个外科医生，作业Part 5要求）
+            createAppointment("Mr. Zhao", "13800138001", "09:00", gp1);
+            createAppointment("Ms. Chien", "13900139001", "14:30", gp2); // 修正姓名拼写
+            createAppointment("Mr. Sun", "13700137001", "10:15", surgeon1);
+            createAppointment("Ms. Li", "13600136001", "15:45", surgeon2);
 
-        // 关键新增1：调用Appointment静态方法，消除“createDefaultAppointment()从未使用”警告
-        Appointment defaultApp = Appointment.createDefaultAppointment();
-        // 关键新增2：将默认预约加入集合，触发printAppointment()调用所有Getter（消除Getter未使用警告）
-        appointmentList.add(defaultApp);
+            // 关键新增1：调用Appointment静态方法，消除“createDefaultAppointment()从未使用”警告
+            Appointment defaultApp = Appointment.createDefaultAppointment();
+            // 关键新增2：将默认预约加入集合，触发printAppointment()调用所有Getter
+            appointmentList.add(defaultApp);
 
-        // 2. 打印所有预约（含默认预约，作业Part 5要求）
-        System.out.println("=== All Appointments After Creation ===");
-        printExistingAppointments();
+            // 2. 打印所有预约（含默认预约，作业Part 5要求）
+            System.out.println("=== All Appointments After Creation ===");
+            printExistingAppointments();
 
-        // 3. 取消一个预约（用复用变量，作业Part 5要求）
-        System.out.println("=== Canceling Appointment (Mobile: " + cancelMobile + ") ===");
-        cancelBooking(cancelMobile);
+            // 3. 取消一个预约（用复用变量，作业Part 5要求）
+            System.out.println("=== Canceling Appointment (Mobile: " + cancelMobile + ") ===");
+            cancelBooking(cancelMobile);
 
-        // 4. 再次打印预约，验证取消结果（作业Part 5要求）
-        System.out.println("=== All Appointments After Cancellation ===");
-        printExistingAppointments();
+            // 4. 再次打印预约，验证取消结果（作业Part 5要求）
+            System.out.println("=== All Appointments After Cancellation ===");
+            printExistingAppointments();
+
+        } catch (InvalidAppointmentException e) {
+            // 捕获“预约创建无效”异常（如必填项空、手机号错误）
+            System.err.println(" Appointment Creation Failed: " + e.getMessage());
+        } catch (AppointmentNotFoundException e) {
+            // 捕获“预约未找到”异常（取消时手机号不存在）
+            System.err.println(" Appointment Cancellation Failed: " + e.getMessage());
+        } catch (Exception e) {
+            // 兜底捕获所有未预料异常（如空指针、集合错误），避免程序崩溃
+            System.err.println(" Unexpected Error: " + e.getMessage());
+            // 可选：打印异常堆栈（便于调试，提交时可保留）
+            // e.printStackTrace();
+        }
 
         // 作业要求的强制分隔线
         System.out.println("------------------------------");
@@ -76,33 +93,37 @@ public class AssignmentOne {
         }
     }
 
-    // Part 5: 创建预约（含数据验证，作业要求）
+    // Part 5: 创建预约（含数据验证，抛出自定义异常）
     private static void createAppointment(String patientName, String patientMobile, String timeSlot, HealthProfessional doctor) {
-        // 数据验证：所有必填项不可为null或空（避免无效数据进入系统）
-        if (patientName == null || patientName.isEmpty() ||
-                patientMobile == null || patientMobile.isEmpty() ||
-                timeSlot == null || timeSlot.isEmpty() ||
-                doctor == null) {
-            System.out.println("Error: All appointment details (name, mobile, time, doctor) are required. Appointment not created.\n");
-            return;
+        // 数据验证：所有必填项不可为null或空
+        if (patientName == null || patientName.isEmpty()) {
+            throw new InvalidAppointmentException("Patient name cannot be null or empty.");
+        }
+        if (patientMobile == null || patientMobile.isEmpty()) {
+            throw new InvalidAppointmentException("Patient mobile number cannot be null or empty.");
+        }
+        if (timeSlot == null || timeSlot.isEmpty()) {
+            throw new InvalidAppointmentException("Time slot cannot be null or empty.");
+        }
+        if (doctor == null) {
+            throw new InvalidAppointmentException("Attending doctor cannot be null.");
         }
 
         // 手机号简单验证（11位数字，符合国内手机号格式）
         if (!patientMobile.matches("\\d{11}")) {
-            System.out.println("Error: Invalid mobile number (must be 11 digits). Appointment not created.\n");
-            return;
+            throw new InvalidAppointmentException("Mobile number must be 11 valid digits (e.g., 13800138001).");
         }
 
-        // 将有效预约添加到集合（符合“使用ArrayList管理预约”的作业要求）
+        // 将有效预约添加到集合
         Appointment newAppointment = new Appointment(patientName, patientMobile, timeSlot, doctor);
         appointmentList.add(newAppointment);
-        System.out.println("Appointment created successfully for " + patientName + "\n");
+        System.out.println(" Appointment created successfully for " + patientName + "\n");
     }
 
-    // Part 5: 打印所有现有预约（作业要求）
+    // Part 5: 打印所有现有预约（作业要求，无异常抛出）
     private static void printExistingAppointments() {
         if (appointmentList.isEmpty()) {
-            System.out.println("No existing appointments.\n");
+            System.out.println(" No existing appointments.\n");
             return;
         }
 
@@ -112,23 +133,23 @@ public class AssignmentOne {
         }
     }
 
-    // Part 5: 按患者手机号取消预约（作业要求）
+    // Part 5: 按患者手机号取消预约（抛出自定义异常）
     private static void cancelBooking(String patientMobile) {
         boolean isCanceled = false;
-        // 遍历集合查找匹配手机号的预约（注意索引遍历避免ConcurrentModificationException）
+        // 遍历集合查找匹配手机号的预约（索引遍历避免ConcurrentModificationException）
         for (int i = 0; i < appointmentList.size(); i++) {
             Appointment appointment = appointmentList.get(i);
             if (appointment.getPatientMobile().equals(patientMobile)) {
                 appointmentList.remove(i);
                 isCanceled = true;
-                System.out.println("Successfully canceled appointment for mobile number: " + patientMobile + "\n");
+                System.out.println(" Successfully canceled appointment for mobile number: " + patientMobile + "\n");
                 break; // 假设一个手机号仅对应一个预约，取消后退出循环
             }
         }
 
-        // 未找到匹配预约时提示错误（提升用户体验）
+        // 未找到匹配预约时，抛出自定义异常
         if (!isCanceled) {
-            System.out.println("Error: No appointment found with mobile number: " + patientMobile + "\n");
+            throw new AppointmentNotFoundException("No appointment found with mobile number: " + patientMobile);
         }
     }
 }
